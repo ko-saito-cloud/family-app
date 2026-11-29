@@ -164,6 +164,9 @@ nav.tabs button.on{color:var(--main)}
 .sd-c.br{border-right:3px solid var(--ink)}.sd-c.bb{border-bottom:3px solid var(--ink)}
 .sd-c.sel{background:#fff3c4;color:#7a4b00}.sd-c.bad{color:var(--bad);background:#f7dad7}
 .sd-pad{display:grid;gap:6px;max-width:420px;margin:12px auto 0}.sd-pad button{font-size:22px;padding:10px 0}
+.blk-wrap{display:flex;justify-content:center;touch-action:none;user-select:none;-webkit-user-select:none}
+.blk-cv{display:block;border-radius:8px;outline:2px solid var(--line)}.blk-next{border-radius:6px;background:var(--bg)}
+.blk-pad{display:grid;grid-template-columns:1fr 1fr 1fr 1fr 1.5fr;gap:6px;margin-top:12px;touch-action:none;user-select:none;-webkit-user-select:none}.blk-pad button{font-size:22px;padding:12px 0}.blk-pad button:last-child{font-size:17px}
 .drag-float{position:fixed;z-index:60;pointer-events:none;transform:scale(1.15) rotate(-4deg);box-shadow:0 8px 20px rgba(0,0,0,.3)}
 .login button.sel-member{outline:3px solid var(--main);background:var(--main-soft)}
 .alarm{animation:blink 1s infinite}
@@ -2564,6 +2567,7 @@ const PZ_MAX=10;
 const PZ_GAMES={
   slide:{name:'スライドパズル', yomi:'すらいどぱずる', ic:'🔢', desc:'数字を すべらせて 1から じゅんばんに ならべよう'},
   maze:{name:'めいろ', yomi:'めいろ', ic:'🌀', desc:'ゴールの ⭐ まで たどりつこう'},
+  blocks:{name:'つみつみブロック', yomi:'つみつみぶろっく', ic:'🧱', desc:'おちてくる ブロックを ならべて、よこ1れつ そろえて けそう'},
   sudoku:{name:'ナンプレ', yomi:'なんぷれ', ic:'✏️', desc:'たて・よこ・わくの中に おなじ数字が ないように うめよう'},
 };
 function pzLv(mid, g){ return Math.min(PZ_MAX, Math.max(1, Number(D().settings.puzLv?.[mid]?.[g])||1)) }
@@ -2571,13 +2575,14 @@ function pzWins(mid, g){ return Number(D().settings.puzWins?.[mid]?.[g])||0 }
 function pzLvText(g, lv){
   if(g==='slide'){ const L=SLIDE_LV[lv-1]; return `${L.n}×${L.n}` }
   if(g==='maze'){ const n=MAZE_LV[lv-1]; return `${n}×${n}` }
+  if(g==='blocks') return `${BLK_LV[lv-1].goal}だん`;
   const L=SDK_LV[lv-1]; return `${L.n}×${L.n}`;
 }
 function pzStart(g, lv){
   cgStop();
   const mid=me().id; lv=Math.min(pzLv(mid,g), Math.max(1, lv||pzLv(mid,g)));
   ui.pz={g, lv, moves:0, t0:now(), done:false, say:pickRand(['がんばれ〜！','できるかな？','ゆっくり かんがえてね','いっしょに がんばろう！']), mood:'normal'};
-  if(g==='slide') slideNew(ui.pz); else if(g==='maze') mazeNew(ui.pz); else sdkNew(ui.pz);
+  if(g==='slide') slideNew(ui.pz); else if(g==='maze') mazeNew(ui.pz); else if(g==='blocks') blkNew(ui.pz); else sdkNew(ui.pz);
   render();
 }
 function pzClear(){
@@ -2593,19 +2598,22 @@ function pzTop(){
   const p=ui.pz, G=PZ_GAMES[p.g], max=pzLv(me().id,p.g);
   const lvSel = `<div class="row" style="justify-content:center;gap:6px;margin:2px 0 8px"><button class="soft small" data-act="pzLvSet" data-lv="${p.lv-1}" ${p.lv<=1?'disabled':''}>◀ かんたん</button><span class="pill" style="font-size:14px">Lv.${p.lv}（${pzLvText(p.g,p.lv)}）</span><button class="soft small" data-act="pzLvSet" data-lv="${p.lv+1}" ${p.lv>=max?'disabled':''}>むずかしい ▶</button></div>`;
   return `<div class="row"><button class="ghost small" data-act="pzQuit">← やめる</button><h2 class="grow" style="margin:0;text-align:center">${G.ic} ${G.name}</h2><span style="width:70px"></span></div>
-    <div class="mascot" style="margin:6px 0 6px">${mascotSvg(cpuType(), p.mood, 56)}<div class="grow"><div class="bubble" style="margin:0">${esc(p.say)}</div></div></div>${p.done?'':lvSel}`;
+    <div class="mascot" style="margin:6px 0 6px">${mascotSvg(cpuType(), p.mood, p.g==='blocks'?40:56)}<div class="grow"><div class="bubble pz-say" style="margin:0">${esc(p.say)}</div></div></div>${p.done||p.over?'':lvSel}`;
 }
 function pzResult(){
-  const p=ui.pz; if(!p.done) return '';
+  const p=ui.pz;
+  if(p.over) return `<div class="card cg-result" style="text-align:center"><div style="font-size:26px;font-weight:800">😢 うえまで つみあがっちゃった</div><div class="muted" style="margin-top:4px">${p.lines}だん けしたよ（あと ${p.goal-p.lines}だん）</div>
+    <div class="row" style="margin-top:14px"><button class="ghost grow" data-act="pzMenu">ゲームをえらぶ</button><button class="grow" data-act="pzRetry">もういっかい</button></div></div>`;
+  if(!p.done) return '';
   const sub = p.lvUp ? `<b>Lv.${p.lvUp}</b> が あそべるように なったよ！` : p.lv>=PZ_MAX ? `いちばん むずかしい Lv.${PZ_MAX} だよ！` : '';
   return `<div class="card cg-result" style="text-align:center"><div style="font-size:26px;font-weight:800">🎉 クリア！</div>
-    <div class="muted" style="margin-top:4px">${p.g==='sudoku'?'':`${p.moves}${p.g==='maze'?'ほ':'かい'} うごかして・`}${pzTime(p.sec)}</div>${sub?`<div style="margin-top:6px">${sub}</div>`:''}
+    <div class="muted" style="margin-top:4px">${p.g==='sudoku'?'':p.g==='blocks'?`${p.lines}だん けして・`:`${p.moves}${p.g==='maze'?'ほ':'かい'} うごかして・`}${pzTime(p.sec)}</div>${sub?`<div style="margin-top:6px">${sub}</div>`:''}
     <div class="row" style="margin-top:14px"><button class="ghost grow" data-act="pzMenu">ゲームをえらぶ</button>${p.lvUp?`<button class="grow" data-act="pzNext">つぎのレベルへ</button>`:`<button class="grow" data-act="pzRetry">もういっかい</button>`}</div></div>`;
 }
 function pzBody(){
   const p=ui.pz;
-  const body = p.g==='slide' ? slideBody() : p.g==='maze' ? mazeBody() : sdkBody();
-  return pzTop() + body + pzResult();
+  const body = p.g==='slide' ? slideBody() : p.g==='maze' ? mazeBody() : p.g==='blocks' ? blkBody() : sdkBody();
+  return p.g==='blocks' ? pzTop() + pzResult() + body : pzTop() + body + pzResult(); // ブロックは 盤面が 大きいので けっかを 上に
 }
 
 /* ---------- スライドパズル ---------- */
@@ -2676,6 +2684,105 @@ function mazeBody(){
     <p class="muted" style="margin:6px 0 0">やじるしで 1マスずつ すすむよ。めいろの上を スワイプすると、わかれ道まで いっきに すすむよ。</p>`}</div>`;
 }
 
+if(window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.roundRect) CanvasRenderingContext2D.prototype.roundRect=function(x,y,w,h){ this.rect(x,y,w,h) };
+/* ---------- つみつみブロック（おちてくるブロックを ならべて よこ1れつを けす） ---------- */
+// Lv.1〜4 は 2〜3こ・4こ の ちいさなブロック中心、Lv.5 から ひろいばめんで 4このブロック。きめられた だんを けしたら クリア
+const BLK_LV=[
+  {w:8,h:13,goal:4,ms:1000,set:'s'},{w:8,h:13,goal:6,ms:900,set:'s'},{w:8,h:14,goal:6,ms:850,set:'m'},{w:8,h:14,goal:8,ms:780,set:'m'},
+  {w:10,h:16,goal:8,ms:700,set:'f'},{w:10,h:16,goal:10,ms:600,set:'f'},{w:10,h:16,goal:12,ms:500,set:'f'},{w:10,h:17,goal:14,ms:420,set:'f'},
+  {w:10,h:17,goal:16,ms:350,set:'f'},{w:10,h:18,goal:20,ms:280,set:'f'}];
+// [かたち, 色相]
+const BLK_S=[[[[0,0],[1,0]],200],[[[0,0],[1,0],[2,0]],30],[[[0,0],[0,1],[1,1]],140],[[[0,0],[1,0],[0,1],[1,1]],50]];
+const BLK_F=[[[[0,0],[1,0],[2,0],[3,0]],190],[[[0,0],[1,0],[0,1],[1,1]],50],[[[0,0],[1,0],[2,0],[1,1]],285],[[[0,0],[0,1],[1,1],[2,1]],225],[[[2,0],[0,1],[1,1],[2,1]],25],[[[1,0],[2,0],[0,1],[1,1]],120],[[[0,0],[1,0],[1,1],[2,1]],350]];
+const BLK_SET={s:BLK_S, m:[...BLK_S.slice(1),...BLK_F], f:BLK_F};
+const BLK_SAY={clear:['やった！けせたね！','いいぞ〜！','その ちょうし！','すっきり！'], multi:['いっきに けした！すごい！','れんぞくだ〜！かっこいい！']};
+let blkIv=null;
+function blkNew(p){
+  const L=BLK_LV[p.lv-1]; Object.assign(p, {w:L.w, h:L.h, goal:L.goal, ms:L.ms, set:BLK_SET[L.set], grid:Array.from({length:L.h},()=>Array(L.w).fill(0)), lines:0, over:false, next:null, last:now(), dirty:true});
+  blkSpawn(p);
+  clearInterval(blkIv); blkIv=setInterval(blkTick, 30);
+}
+function blkRand(p){ const [cells,hue]=pickRand(p.set); return {cells:cells.map(c=>[...c]), hue} }
+function blkSpawn(p){
+  const pc=p.next||blkRand(p); p.next=blkRand(p);
+  const wd=Math.max(...pc.cells.map(c=>c[0]))+1; p.cur={...pc, x:Math.floor((p.w-wd)/2), y:0};
+  if(!blkFits(p, p.cur.cells, p.cur.x, p.cur.y)){ p.over=true; p.cur=null; p.mood='worry'; p.say= p.lines ? `おしい！あと ${p.goal-p.lines}だん だったよ。もういっかい やってみよう！` : 'だいじょうぶ！もういっかい やってみよう！'; clearInterval(blkIv); blkIv=null; render() }
+}
+function blkFits(p, cells, x, y){ return cells.every(([cx,cy])=>{ const X=x+cx, Y=y+cy; return X>=0 && X<p.w && Y<p.h && (Y<0 || !p.grid[Y][X]) }) }
+function blkRot(cells){ const r=cells.map(([x,y])=>[-y,x]), mx=Math.min(...r.map(c=>c[0])), my=Math.min(...r.map(c=>c[1])); return r.map(([x,y])=>[x-mx,y-my]) }
+function blkLive(){ const p=ui.pz; return p && p.g==='blocks' && !p.done && !p.over && p.cur ? p : null }
+function blkMove(dx){ const p=blkLive(); if(!p) return; if(blkFits(p, p.cur.cells, p.cur.x+dx, p.cur.y)){ p.cur.x+=dx; p.dirty=true } }
+function blkTurn(){ const p=blkLive(); if(!p) return; const r=blkRot(p.cur.cells);
+  for(const k of [0,-1,1,-2,2]) if(blkFits(p, r, p.cur.x+k, p.cur.y)){ p.cur.cells=r; p.cur.x+=k; p.dirty=true; return } }
+function blkDown(){ const p=blkLive(); if(!p) return false; if(blkFits(p, p.cur.cells, p.cur.x, p.cur.y+1)){ p.cur.y++; p.last=now(); p.dirty=true; return true } blkLock(p); return false }
+function blkDrop(){ const p=blkLive(); if(!p) return; while(blkFits(p, p.cur.cells, p.cur.x, p.cur.y+1)) p.cur.y++; blkLock(p) }
+function blkLock(p){
+  for(const [cx,cy] of p.cur.cells){ const Y=p.cur.y+cy; if(Y>=0) p.grid[Y][p.cur.x+cx]=p.cur.hue }
+  p.moves++; p.cur=null; p.dirty=true;
+  const keep=p.grid.filter(row=>row.some(v=>!v)), n=p.h-keep.length;
+  if(n){ p.grid=[...Array.from({length:n},()=>Array(p.w).fill(0)), ...keep]; p.lines+=n; p.flash=now();
+    if(p.lines>=p.goal){ clearInterval(blkIv); blkIv=null; pzClear(); return render() }
+    p.mood='happy'; p.say=pickRand(n>=2?BLK_SAY.multi:BLK_SAY.clear); blkInfo() }
+  p.last=now(); blkSpawn(p);
+}
+function blkInfo(){ const el=document.getElementById('blkinfo'), p=ui.pz; if(el) el.textContent=`あと ${Math.max(0,p.goal-p.lines)}だん`; const b=document.querySelector('.pz-say'); if(b) b.textContent=p.say }
+function blkTick(){
+  const p=ui.pz; if(!p || p.g!=='blocks' || p.done || p.over){ clearInterval(blkIv); blkIv=null; return }
+  const t=now();
+  if(ui.tab!=='cards' || document.hidden || ui.modal){ p.last=t; return } // ほかの画面のあいだは とまる
+  if(t-p.last >= p.ms){ p.last=t; blkDown() }
+  blkDraw();
+}
+function blkDraw(){
+  const p=ui.pz, cv=document.getElementById('blkcv'); if(!cv || !p || p.g!=='blocks') return;
+  if(!p.dirty && cv===p.cv && !(p.flash && now()-p.flash<300)) return;
+  p.dirty=false; p.cv=cv;
+  const S=Math.max(16, Math.floor(Math.min(cv.parentElement.clientWidth-4, 300*p.w/10, (window.innerHeight-470)*p.w/p.h)/p.w)), dpr=window.devicePixelRatio||1;
+  if(cv.width!==S*p.w*dpr){ cv.width=S*p.w*dpr; cv.height=S*p.h*dpr; cv.style.width=S*p.w+'px'; cv.style.height=S*p.h+'px' }
+  const g=cv.getContext('2d'), cs=getComputedStyle(document.documentElement), dark=cs.getPropertyValue('color-scheme').includes('dark');
+  g.setTransform(dpr,0,0,dpr,0,0); g.fillStyle=dark?'#101614':'#f3f6f4'; g.fillRect(0,0,S*p.w,S*p.h);
+  g.strokeStyle=dark?'#26302d':'#e1e7e4'; g.lineWidth=1;
+  for(let x=1;x<p.w;x++){ g.beginPath(); g.moveTo(x*S+.5,0); g.lineTo(x*S+.5,S*p.h); g.stroke() }
+  for(let y=1;y<p.h;y++){ g.beginPath(); g.moveTo(0,y*S+.5); g.lineTo(S*p.w,y*S+.5); g.stroke() }
+  const box=(x,y,h,a=1)=>{ if(y<0) return; g.globalAlpha=a; g.fillStyle=`hsl(${h} 72% 62%)`; g.beginPath(); g.roundRect(x*S+1.5,y*S+1.5,S-3,S-3,S*.22); g.fill();
+    g.fillStyle=`hsl(${h} 80% 80%)`; g.beginPath(); g.roundRect(x*S+S*.2,y*S+S*.16,S*.32,S*.2,S*.08); g.fill(); g.globalAlpha=1 };
+  p.grid.forEach((row,y)=>row.forEach((h,x)=>{ if(h) box(x,y,h) }));
+  if(p.cur){ let gy=p.cur.y; while(blkFits(p, p.cur.cells, p.cur.x, gy+1)) gy++;
+    // おちる ばしょの おてほん（うすく）
+    for(const [cx,cy] of p.cur.cells) if(gy+cy>=0){ g.strokeStyle=`hsl(${p.cur.hue} 60% 55%)`; g.lineWidth=2; g.setLineDash([4,3]); g.strokeRect((p.cur.x+cx)*S+3,(gy+cy)*S+3,S-6,S-6); g.setLineDash([]) }
+    for(const [cx,cy] of p.cur.cells) box(p.cur.x+cx, p.cur.y+cy, p.cur.hue) }
+  if(p.flash && now()-p.flash<300){ g.fillStyle=`rgba(255,255,255,${.5*(1-(now()-p.flash)/300)})`; g.fillRect(0,0,S*p.w,S*p.h) }
+  const nv=document.getElementById('blknext'); if(nv && p.next){ const n=11, c=nv.getContext('2d'); nv.width=nv.height=4*n*dpr; nv.style.width=nv.style.height=4*n+'px'; c.setTransform(dpr,0,0,dpr,0,0);
+    const wd=Math.max(...p.next.cells.map(q=>q[0]))+1, ht=Math.max(...p.next.cells.map(q=>q[1]))+1, ox=(4-wd)*n/2, oy=(4-ht)*n/2;
+    for(const [cx,cy] of p.next.cells){ c.fillStyle=`hsl(${p.next.hue} 72% 62%)`; c.beginPath(); c.roundRect(ox+cx*n+1,oy+cy*n+1,n-2,n-2,3); c.fill() } }
+}
+function blkBody(){
+  const p=ui.pz;
+  setTimeout(()=>{ if(ui.pz===p){ p.dirty=true; blkDraw() } });
+  return `<div class="card" style="padding:12px"><div class="row" style="margin-bottom:6px"><b class="grow" id="blkinfo">あと ${Math.max(0,p.goal-p.lines)}だん</b><span class="muted">つぎ</span><canvas id="blknext" class="blk-next"></canvas></div>
+    <div class="blk-wrap" data-blkpad="1"><canvas id="blkcv" class="blk-cv"></canvas></div>
+    ${p.done||p.over?'':`<div class="blk-pad"><button class="soft" data-blk="L">◀</button><button class="soft" data-blk="R">▶</button><button class="soft" data-blk="T">⟳</button><button class="soft" data-blk="D">▼</button><button data-blk="X">おとす</button></div>
+    <p class="muted" style="margin:6px 0 0">よこ1れつ そろうと きえるよ。ばめんを タップで くるっと まわる、よこに なぞると いどう、下に シュッと なぞると おちるよ。</p>`}</div>`;
+}
+// ボタンは 押したしゅんかんに うごく（◀▶▼は おしっぱなしで くりかえし）
+(()=>{ let rep=null, drag=null;
+  const stop=()=>{ clearTimeout(rep); clearInterval(rep); rep=null };
+  const act=k=>{ if(k==='L') blkMove(-1); else if(k==='R') blkMove(1); else if(k==='T') blkTurn(); else if(k==='D') blkDown(); else if(k==='X') blkDrop(); blkDraw() };
+  app.addEventListener('pointerdown', e=>{
+    const b=e.target.closest('[data-blk]');
+    if(b){ e.preventDefault(); stop(); const k=b.dataset.blk; act(k); if('LRD'.includes(k)) rep=setTimeout(()=>{ rep=setInterval(()=>act(k), 70) }, 200); return }
+    const w=e.target.closest('[data-blkpad]'); if(w && blkLive()){ e.preventDefault(); const cv=document.getElementById('blkcv'); drag={x:e.clientX, y:e.clientY, sx:e.clientX, t:now(), moved:false, cell:cv?cv.clientWidth/ui.pz.w:30} }
+  });
+  app.addEventListener('pointermove', e=>{ if(!drag) return; const dx=e.clientX-drag.sx;
+    while(Math.abs(e.clientX-drag.sx) >= drag.cell*.8){ const s=Math.sign(e.clientX-drag.sx); blkMove(s); drag.sx+=s*drag.cell*.8; drag.moved=true } blkDraw() });
+  const up=e=>{ stop(); if(!drag) return; const d=drag; drag=null; if(e.type!=='pointerup') return;
+    const dy=e.clientY-d.y, dx=e.clientX-d.x;
+    if(dy>50 && dy>Math.abs(dx)*1.5){ blkDrop(); blkDraw() } else if(!d.moved && Math.abs(dx)<12 && Math.abs(dy)<12){ blkTurn(); blkDraw() } };
+  document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
+  document.addEventListener('keydown', e=>{ if(!blkLive() || ui.tab!=='cards' || ui.modal) return;
+    const k={ArrowLeft:'L',ArrowRight:'R',ArrowUp:'T',ArrowDown:'D',' ':'X'}[e.key]; if(k){ e.preventDefault(); act(k) } });
+})();
+
 /* ---------- ナンプレ ---------- */
 // 正しい答えを つくってから 数字を けす。こたえ合わせは ルールどおりか で みるので、べつの答えでも OK
 const SDK_LV=[{n:4,br:2,bc:2,blank:4},{n:4,br:2,bc:2,blank:6},{n:4,br:2,bc:2,blank:8},{n:4,br:2,bc:2,blank:10},{n:6,br:2,bc:3,blank:12},{n:6,br:2,bc:3,blank:16},{n:6,br:2,bc:3,blank:20},{n:9,br:3,bc:3,blank:30},{n:9,br:3,bc:3,blank:38},{n:9,br:3,bc:3,blank:45}];
@@ -2721,7 +2828,7 @@ Object.assign(actions, {
   pzRetry(){ const p=ui.pz; if(p) pzStart(p.g, p.lv) },
   pzNext(){ const p=ui.pz; if(p) pzStart(p.g, p.lvUp||p.lv) },
   pzMenu(){ ui.pz=null; render() },
-  pzQuit(){ const p=ui.pz; if(!p||p.done||!p.moves){ ui.pz=null; return render() } askConfirm('パズルを やめる？', ()=>{ ui.pz=null }) },
+  pzQuit(){ const p=ui.pz; if(!p||p.done||p.over||!p.moves){ ui.pz=null; return render() } askConfirm('パズルを やめる？', ()=>{ ui.pz=null }) },
   slideTap(el){ slideTap(Number(el.dataset.i)) },
   mazeGo(el){ mazeMove(el.dataset.d, false) },
   sdkSel(el){ const p=ui.pz; if(!p||p.done) return; p.sel=Number(el.dataset.i); render() },
@@ -2821,7 +2928,7 @@ setInterval(()=>{
   if(++tickN%5===0){ for(const k of kids()) checkBonus(k.id); checkMascotAlert() }
 },1000);
 
-const APP_VERSION='v32';
+const APP_VERSION='v33';
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{ r.update(); document.addEventListener('visibilitychange',()=>{ if(!document.hidden) r.update() }) }).catch(()=>{});
 Backend.start().catch(e=>{ console.error(e); Store.state='nofamily'; ui.error='サーバーにつながりませんでした：'+e.message; render() });
 render();
