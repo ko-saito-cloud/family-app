@@ -148,6 +148,22 @@ nav.tabs button.on{color:var(--main)}
 .seat{display:flex;gap:10px;align-items:center;padding:8px;border-radius:12px;border:2px solid transparent}.seat.on{border-color:var(--warn);background:var(--main-soft)}
 .mini{display:flex;flex-wrap:wrap;margin-top:4px;padding-left:6px;font-size:9px}.mini i{width:14px;height:20px;border-radius:3px;margin-left:-6px;background:repeating-linear-gradient(45deg,#3b6fb6 0 3px,#5a8bd0 3px 6px);border:1.5px solid #fff;box-shadow:0 0 0 1px #b8c3d6}.mini .pc{width:26px;margin-left:-6px;border-radius:4px}
 .pc.dragme{touch-action:none;cursor:grab}.pc.ghost{opacity:.25}
+.slide{display:grid;gap:6px;max-width:400px;margin:0 auto;touch-action:manipulation}
+.sl-tile,.sl-empty{aspect-ratio:1;border-radius:12px}
+.sl-tile{padding:0;font-size:inherit;font-weight:900;background:hsl(var(--h) 70% 88%);color:hsl(var(--h) 60% 28%);border:2px solid hsl(var(--h) 55% 70%);box-shadow:0 2px 0 hsl(var(--h) 45% 65%);position:relative}
+.sl-tile.ok::after{content:'';position:absolute;inset:5px;border:2px solid hsl(var(--h) 55% 55%);border-radius:50%;opacity:.45}
+.sl-empty{background:var(--line);opacity:.5}
+.mz-board{position:relative;max-width:420px;margin:0 auto;touch-action:none;user-select:none;-webkit-user-select:none;background:var(--card)}
+.mz-me{position:absolute;transition:left .12s,top .12s;display:grid;place-items:center;pointer-events:none;padding:1px}
+.mz-me svg{width:100%!important;height:100%!important}
+.mz-pad{display:grid;grid-template-columns:repeat(3,64px);gap:6px;justify-content:center;margin-top:12px;touch-action:manipulation}
+.mz-btn{font-size:24px;padding:10px 0}
+.sdk{display:grid;max-width:420px;margin:0 auto;border:3px solid var(--ink);border-radius:6px;overflow:hidden;touch-action:manipulation}
+.sd-c{aspect-ratio:1;display:grid;place-items:center;border:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);border-radius:0;padding:0;font-size:inherit;background:var(--card);color:var(--ink)}
+.sd-c.given{font-weight:900;background:var(--bg)}.sd-c.in{color:var(--main);font-weight:700}
+.sd-c.br{border-right:3px solid var(--ink)}.sd-c.bb{border-bottom:3px solid var(--ink)}
+.sd-c.sel{background:#fff3c4;color:#7a4b00}.sd-c.bad{color:var(--bad);background:#f7dad7}
+.sd-pad{display:grid;gap:6px;max-width:420px;margin:12px auto 0}.sd-pad button{font-size:22px;padding:10px 0}
 .drag-float{position:fixed;z-index:60;pointer-events:none;transform:scale(1.15) rotate(-4deg);box-shadow:0 8px 20px rgba(0,0,0,.3)}
 .login button.sel-member{outline:3px solid var(--main);background:var(--main-soft)}
 .alarm{animation:blink 1s infinite}
@@ -1431,7 +1447,7 @@ function viewHeader(){
   return `<header class="top">${avatar(m)}<div class="who">${m.name} <span class="pill">${pointsTotal(m.id)} pt</span>${m.role==='kid'?`${dayProgress(m.id).all?' <span class="pill good">✔</span>':''}`:''}</div><div class="date">${dateLabel()}</div><button class="ghost small" data-act="logout">交代</button></header>`;
 }
 function viewTabs(){
-  const tabs=[['home','📅','きょう'],['help','🤝','お手伝い'],['chat','💬','チャット'],['points','⭐','ポイント'],['timer','⏱️','タイマー'],['cards','🃏','トランプ']];
+  const tabs=[['home','📅','きょう'],['help','🤝','お手伝い'],['chat','💬','チャット'],['points','⭐','ポイント'],['timer','⏱️','タイマー'],['cards','🎮','ゲーム']];
   if(isParent()) tabs.push(['parent','👪','おや']);
   const pc = pendingCount();
   return `<nav class="tabs">${tabs.map(([k,ic,l])=>`<button class="${ui.tab===k?'on':''}" data-act="tab" data-tab="${k}"><span class="ic">${ic}</span>${l}${k==='parent'&&pc?`<span class="badge">${pc}</span>`:''}${k==='cards'&&ogNeedsMe(me().id)?`<span class="badge">${ogNeedsMe(me().id)}</span>`:''}${k==='chat'&&unreadTotal(me().id)?`<span class="badge">${unreadTotal(me().id)}</span>`:''}</button>`).join('')}</nav>`;
@@ -2069,7 +2085,7 @@ function cgSaveOpt(g){ try{ localStorage.setItem('familyApp.cgOpt.'+g, JSON.stri
 /* ---------- 進行用タイマー（ゲームが変わったら自動で無効） ---------- */
 let cgSeq=0, cgIv=null;
 function cgLater(fn, ms){ const id=ui.cg?.id; setTimeout(()=>{ if(ui.cg && ui.cg.id===id && ui.cg.phase!=='end') fn() }, ms) }
-function cgStop(){ clearInterval(cgIv); cgIv=null; ui.cg=null }
+function cgStop(){ clearInterval(cgIv); cgIv=null; ui.cg=null; ui.pz=null }
 function cgRender(){ const el=document.getElementById('cgroot'); if(el && ui.tab==='cards' && ui.cg){ el.innerHTML=cgBody(); ui.cg.fresh=null } else if(ui.tab==='cards') render() }
 function cgSay(text, mood='normal', by){ const c=ui.cg; if(!c) return; c.say=text; c.mood=mood; if(by){ c.spk=by; (c.moods||(c.moods={}))[by]=mood } }
 function cgP(id){ return ui.cg.players.find(p=>p.id===id) }
@@ -2455,7 +2471,7 @@ function checkCardInvites(){
   const inv=ogAll().filter(x=>ogInviteForMe(x,m.id) && now()-x.at<10*60e3);
   if(ogSeen===null) ogSeen=new Set(inv.map(x=>x.id));
   for(const x of inv){ if(ogSeen.has(x.id)) continue; ogSeen.add(x.id); const h=ogName(x.host);
-    notify('🃏 トランプのおさそい', `${h}から「${CG_GAMES[x.game].name}」のおさそいだよ！`); if(ui.tab!=='cards') toast(`🃏 ${h}から「${CG_GAMES[x.game].name}」のおさそい！トランプのタブを見てね`) }
+    notify('🃏 トランプのおさそい', `${h}から「${CG_GAMES[x.game].name}」のおさそいだよ！`); if(ui.tab!=='cards') toast(`🃏 ${h}から「${CG_GAMES[x.game].name}」のおさそい！ゲームのタブを見てね`) }
   // みんなの返事がそろったら、さんかする人の端末がゲームをはじめる
   for(const x of ogAll()){ if(x.status!=='invite' || x['ok_'+m.id]!==true || !ogPlayers(x).includes(m.id)) continue;
     const ps=ogPlayers(x); if(!ps.every(p=>x['ok_'+p]!=null)) continue;
@@ -2502,7 +2518,7 @@ function viewOnline(x){
     const rule = x.game==='baba' ? `<p class="muted">カードのかず：${x.rule==='color'?'たくさん（おなじ数字・おなじ色でペア）':'ふつう'}</p>` : `<p class="muted">カードのかず：${(MEM_SIZES[x.size]||MEM_SIZES.normal).label}</p>`;
     if(x['ok_'+id]==null) return top+`<div class="card" style="text-align:center"><div style="font-size:40px">💌</div><b>${esc(ogName(x.host))}から「${G.name}」のおさそい！</b>${rule}${list}<div class="row" style="margin-top:10px"><button class="ghost grow" data-act="ogDecline">ことわる</button><button class="grow" data-act="ogAccept">あそぶ！</button></div></div>`;
     const oks=ps.filter(p=>x['ok_'+p]===true);
-    return top+`<div class="card" style="text-align:center"><div style="font-size:40px">⏳</div><b>みんなの へんじを まってるよ…</b><p class="muted">さそわれた人のスマホで「トランプ」をひらくと、おさそいがとどいているよ。</p>${rule}${list}
+    return top+`<div class="card" style="text-align:center"><div style="font-size:40px">⏳</div><b>みんなの へんじを まってるよ…</b><p class="muted">さそわれた人のスマホで「ゲーム」をひらくと、おさそいがとどいているよ。</p>${rule}${list}
       ${oks.length>=2?'<button style="width:100%" data-act="ogStartNow">いまの人で はじめる</button>':''}
       <button class="ghost" style="width:100%;margin-top:8px" data-act="${x.host===id?'ogCancel':'ogDecline'}">${x.host===id?'おさそいをとりけす':'やめる'}</button></div>`;
   }
@@ -2539,23 +2555,209 @@ function modalOgPick(){
     <div class="row" style="margin-top:16px"><button class="ghost" data-act="closeModal">やめる</button><button class="grow" data-act="ogSend" ${p.sel.length?'':'disabled'}>さそう（${p.sel.length+1}人で あそぶ）</button></div>`;
 }
 
-/* ---------- トランプのタブ ---------- */
+/* =========================================================
+   パズル（スライドパズル・めいろ・ナンプレ）
+   - ひとりで あそぶ。クリアするたびに レベルが上がって むずかしくなる（人ごと・パズルごとに保存）
+   - いまのレベルより下なら、えらんで あそびなおせる
+   ========================================================= */
+const PZ_MAX=10;
+const PZ_GAMES={
+  slide:{name:'スライドパズル', yomi:'すらいどぱずる', ic:'🔢', desc:'数字を すべらせて 1から じゅんばんに ならべよう'},
+  maze:{name:'めいろ', yomi:'めいろ', ic:'🌀', desc:'ゴールの ⭐ まで たどりつこう'},
+  sudoku:{name:'ナンプレ', yomi:'なんぷれ', ic:'✏️', desc:'たて・よこ・わくの中に おなじ数字が ないように うめよう'},
+};
+function pzLv(mid, g){ return Math.min(PZ_MAX, Math.max(1, Number(D().settings.puzLv?.[mid]?.[g])||1)) }
+function pzWins(mid, g){ return Number(D().settings.puzWins?.[mid]?.[g])||0 }
+function pzLvText(g, lv){
+  if(g==='slide'){ const L=SLIDE_LV[lv-1]; return `${L.n}×${L.n}` }
+  if(g==='maze'){ const n=MAZE_LV[lv-1]; return `${n}×${n}` }
+  const L=SDK_LV[lv-1]; return `${L.n}×${L.n}`;
+}
+function pzStart(g, lv){
+  cgStop();
+  const mid=me().id; lv=Math.min(pzLv(mid,g), Math.max(1, lv||pzLv(mid,g)));
+  ui.pz={g, lv, moves:0, t0:now(), done:false, say:pickRand(['がんばれ〜！','できるかな？','ゆっくり かんがえてね','いっしょに がんばろう！']), mood:'normal'};
+  if(g==='slide') slideNew(ui.pz); else if(g==='maze') mazeNew(ui.pz); else sdkNew(ui.pz);
+  render();
+}
+function pzClear(){
+  const p=ui.pz, mid=me().id, g=p.g, cur=pzLv(mid,g);
+  p.done=true; p.sec=Math.max(1, Math.round((now()-p.t0)/1000));
+  p.lvUp = p.lv===cur && cur<PZ_MAX ? cur+1 : null;
+  Store.update(d=>{ const s=d.settings; s.puzLv=s.puzLv||{}; s.puzLv[mid]=s.puzLv[mid]||{}; s.puzWins=s.puzWins||{}; s.puzWins[mid]=s.puzWins[mid]||{};
+    s.puzLv[mid][g]=Math.max(cur, Math.min(PZ_MAX, p.lv+1)); s.puzWins[mid][g]=(Number(s.puzWins[mid][g])||0)+1 });
+  p.mood='happy'; p.say = p.lvUp ? 'すごい！クリアだよ！つぎは もっと むずかしいよ！' : p.lv>=PZ_MAX ? 'さいこうレベルを クリア！てんさいだ！' : 'クリア！よくできました！';
+}
+function pzTime(sec){ return sec>=60 ? `${Math.floor(sec/60)}分${sec%60}びょう` : `${sec}びょう` }
+function pzTop(){
+  const p=ui.pz, G=PZ_GAMES[p.g], max=pzLv(me().id,p.g);
+  const lvSel = `<div class="row" style="justify-content:center;gap:6px;margin:2px 0 8px"><button class="soft small" data-act="pzLvSet" data-lv="${p.lv-1}" ${p.lv<=1?'disabled':''}>◀ かんたん</button><span class="pill" style="font-size:14px">Lv.${p.lv}（${pzLvText(p.g,p.lv)}）</span><button class="soft small" data-act="pzLvSet" data-lv="${p.lv+1}" ${p.lv>=max?'disabled':''}>むずかしい ▶</button></div>`;
+  return `<div class="row"><button class="ghost small" data-act="pzQuit">← やめる</button><h2 class="grow" style="margin:0;text-align:center">${G.ic} ${G.name}</h2><span style="width:70px"></span></div>
+    <div class="mascot" style="margin:6px 0 6px">${mascotSvg(cpuType(), p.mood, 56)}<div class="grow"><div class="bubble" style="margin:0">${esc(p.say)}</div></div></div>${p.done?'':lvSel}`;
+}
+function pzResult(){
+  const p=ui.pz; if(!p.done) return '';
+  const sub = p.lvUp ? `<b>Lv.${p.lvUp}</b> が あそべるように なったよ！` : p.lv>=PZ_MAX ? `いちばん むずかしい Lv.${PZ_MAX} だよ！` : '';
+  return `<div class="card cg-result" style="text-align:center"><div style="font-size:26px;font-weight:800">🎉 クリア！</div>
+    <div class="muted" style="margin-top:4px">${p.g==='sudoku'?'':`${p.moves}${p.g==='maze'?'ほ':'かい'} うごかして・`}${pzTime(p.sec)}</div>${sub?`<div style="margin-top:6px">${sub}</div>`:''}
+    <div class="row" style="margin-top:14px"><button class="ghost grow" data-act="pzMenu">ゲームをえらぶ</button>${p.lvUp?`<button class="grow" data-act="pzNext">つぎのレベルへ</button>`:`<button class="grow" data-act="pzRetry">もういっかい</button>`}</div></div>`;
+}
+function pzBody(){
+  const p=ui.pz;
+  const body = p.g==='slide' ? slideBody() : p.g==='maze' ? mazeBody() : sdkBody();
+  return pzTop() + body + pzResult();
+}
+
+/* ---------- スライドパズル ---------- */
+// 正しい形から ランダムに うごかして まぜるので、かならず とける
+const SLIDE_LV=[{n:3,mix:6},{n:3,mix:14},{n:3,mix:30},{n:3,mix:300},{n:4,mix:24},{n:4,mix:60},{n:4,mix:400},{n:4,mix:1000},{n:5,mix:120},{n:5,mix:1500}];
+function slideNew(p){
+  const L=SLIDE_LV[p.lv-1], n=L.n, t=[]; for(let i=1;i<n*n;i++) t.push(i); t.push(0);
+  let b=n*n-1, prev=-1;
+  do{
+    for(let k=0;k<L.mix;k++){ const r=Math.floor(b/n), c=b%n, nb=[]; if(r>0) nb.push(b-n); if(r<n-1) nb.push(b+n); if(c>0) nb.push(b-1); if(c<n-1) nb.push(b+1);
+      const ch=pickRand(nb.filter(x=>x!==prev)); t[b]=t[ch]; t[ch]=0; prev=b; b=ch }
+  } while(slideSolved(t));
+  p.n=n; p.tiles=t;
+}
+function slideSolved(t){ return t.every((v,i)=> i===t.length-1 ? v===0 : v===i+1) }
+function slideTap(i){
+  const p=ui.pz; if(!p||p.done) return; const n=p.n, t=p.tiles, b=t.indexOf(0);
+  const r=Math.floor(i/n), c=i%n, br=Math.floor(b/n), bc=b%n;
+  if(i===b || (r!==br && c!==bc)) return;
+  const step = r===br ? (c<bc?-1:1) : (r<br?-n:n); // 空きから タップした場所まで まとめて すべらせる
+  for(let k=b; k!==i; k+=step){ t[k]=t[k+step] } t[i]=0; p.moves++;
+  if(slideSolved(t)) pzClear();
+  render();
+}
+function slideBody(){
+  const p=ui.pz, n=p.n, fs = n<=3?34: n===4?26: 20;
+  const hue=v=> (Math.floor((v-1)/n)*55+10)%360; // 行ごとに 色を かえる（どこに ならべるか わかりやすく）
+  return `<div class="card"><div class="slide" style="grid-template-columns:repeat(${n},1fr);font-size:${fs}px">${p.tiles.map((v,i)=> v===0 ? `<div class="sl-empty"></div>` :
+    `<button class="sl-tile ${v===i+1?'ok':''}" style="--h:${hue(v)}" data-act="slideTap" data-i="${i}">${v}</button>`).join('')}</div>
+    <div class="row" style="margin-top:10px"><span class="muted grow">${p.moves}かい うごかした</span>${p.done?'':`<button class="ghost small" data-act="pzRetry">さいしょから</button>`}</div>
+    <p class="muted" style="margin:6px 0 0">あいている ところの となり（おなじ れつ）の 数字を タップすると すべるよ。正しい ばしょの 数字は ◯ になるよ。</p></div>`;
+}
+
+/* ---------- めいろ ---------- */
+const MAZE_LV=[5,6,7,8,9,10,11,12,13,15];
+const MZ={N:1,E:2,S:4,W:8}, MZ_D={N:[0,-1],E:[1,0],S:[0,1],W:[-1,0]}, MZ_OPP={N:'S',S:'N',E:'W',W:'E'};
+function mazeNew(p){
+  const n=MAZE_LV[p.lv-1], cell=new Array(n*n).fill(0), seen=new Array(n*n).fill(false), st=[0]; seen[0]=true;
+  while(st.length){ // 穴ほり法（行き止まりまで ほって、もどって また ほる）
+    const k=st[st.length-1], x=k%n, y=Math.floor(k/n);
+    const nx=shuffle(Object.keys(MZ_D)).filter(d=>{ const a=x+MZ_D[d][0], b=y+MZ_D[d][1]; return a>=0&&b>=0&&a<n&&b<n&&!seen[b*n+a] });
+    if(!nx.length){ st.pop(); continue }
+    const d=nx[0], j=(y+MZ_D[d][1])*n + x+MZ_D[d][0]; cell[k]|=MZ[d]; cell[j]|=MZ[MZ_OPP[d]]; seen[j]=true; st.push(j);
+  }
+  p.n=n; p.cell=cell; p.pos=0; p.goal=n*n-1; p.trail=[0];
+}
+function mazeStep(d){ const p=ui.pz, n=p.n; if(!(p.cell[p.pos]&MZ[d])) return false; p.pos += MZ_D[d][1]*n + MZ_D[d][0]; p.moves++; if(!p.trail.includes(p.pos)) p.trail.push(p.pos); return true }
+function mazeMove(d, run){
+  const p=ui.pz; if(!p||p.done||p.g!=='maze') return;
+  if(!mazeStep(d)){ p.bump=(p.bump||0)+1; return render() }
+  // スワイプのときは、わかれ道か 行き止まりまで すすむ
+  if(run){ let from=MZ_OPP[d]; for(let k=0;k<400 && p.pos!==p.goal;k++){ const ways=Object.keys(MZ).filter(x=>p.cell[p.pos]&MZ[x]); if(ways.length!==2) break; const nd=ways.find(x=>x!==from); mazeStep(nd); from=MZ_OPP[nd] } }
+  if(p.pos===p.goal) pzClear();
+  render();
+}
+function mazeBody(){
+  const p=ui.pz, n=p.n, S=10;
+  let walls='';
+  for(let k=0;k<n*n;k++){ const x=(k%n)*S, y=Math.floor(k/n)*S, c=p.cell[k];
+    if(!(c&MZ.E)) walls+=`M${x+S} ${y}v${S}`; if(!(c&MZ.S)) walls+=`M${x} ${y+S}h${S}` }
+  const trail=p.trail.map(k=>`<rect x="${(k%n)*S+2.5}" y="${Math.floor(k/n)*S+2.5}" width="5" height="5" rx="2.5" fill="var(--main)" opacity=".25"/>`).join('');
+  const gx=(p.goal%n)*S, gy=Math.floor(p.goal/n)*S, W=n*S+2, px=(1+(p.pos%n)*S)/W*100, py=(1+Math.floor(p.pos/n)*S)/W*100, ps=S/W*100;
+  const pad=d=>`<button class="soft mz-btn" data-act="mazeGo" data-d="${d}">${{N:'▲',E:'▶',S:'▼',W:'◀'}[d]}</button>`;
+  return `<div class="card"><div class="mz-board" data-mzswipe="1">
+      <svg viewBox="-1 -1 ${n*S+2} ${n*S+2}" style="display:block;width:100%">${trail}<text x="${gx+S/2}" y="${gy+S/2+3.2}" font-size="8.5" text-anchor="middle">⭐</text><path d="M-0.4 0h${n*S+0.4}M0 0v${n*S}${walls}" stroke="var(--ink)" stroke-width="${n>=12?1:1.3}" stroke-linecap="square" fill="none"/></svg>
+      <div class="mz-me" style="left:${px}%;top:${py}%;width:${ps}%;height:${ps}%">${mascotSvg(cpuType(), p.done?'happy':'normal', 40)}</div></div>
+    ${p.done?'':`<div class="mz-pad"><span></span>${pad('N')}<span></span>${pad('W')}<span></span>${pad('E')}<span></span>${pad('S')}<span></span></div>
+    <p class="muted" style="margin:6px 0 0">やじるしで 1マスずつ すすむよ。めいろの上を スワイプすると、わかれ道まで いっきに すすむよ。</p>`}</div>`;
+}
+
+/* ---------- ナンプレ ---------- */
+// 正しい答えを つくってから 数字を けす。こたえ合わせは ルールどおりか で みるので、べつの答えでも OK
+const SDK_LV=[{n:4,br:2,bc:2,blank:4},{n:4,br:2,bc:2,blank:6},{n:4,br:2,bc:2,blank:8},{n:4,br:2,bc:2,blank:10},{n:6,br:2,bc:3,blank:12},{n:6,br:2,bc:3,blank:16},{n:6,br:2,bc:3,blank:20},{n:9,br:3,bc:3,blank:30},{n:9,br:3,bc:3,blank:38},{n:9,br:3,bc:3,blank:45}];
+function sdkNew(p){
+  const L=SDK_LV[p.lv-1], n=L.n, br=L.br, bc=L.bc;
+  const grpShuf=(cnt,size)=>{ const out=[]; for(const g of shuffle([...Array(cnt).keys()])) for(const i of shuffle([...Array(size).keys()])) out.push(g*size+i); return out };
+  const rows=grpShuf(n/br, br), cols=grpShuf(n/bc, bc), dig=shuffle([...Array(n).keys()].map(x=>x+1));
+  const sol=[]; for(let r=0;r<n;r++) for(let c=0;c<n;c++){ const R=rows[r], C=cols[c]; sol.push(dig[(bc*(R%br)+Math.floor(R/br)+C)%n]) }
+  const holes=new Set(shuffle([...Array(n*n).keys()]).slice(0,L.blank));
+  p.n=n; p.br=br; p.bc=bc; p.given=sol.map((v,i)=>holes.has(i)?0:v); p.val=[...p.given]; p.sel=[...holes][0];
+}
+function sdkBad(p){
+  const n=p.n, bad=new Set();
+  for(let i=0;i<n*n;i++){ const v=p.val[i]; if(!v) continue; const r=Math.floor(i/n), c=i%n;
+    for(let j=0;j<n*n;j++){ if(j===i||p.val[j]!==v) continue; const r2=Math.floor(j/n), c2=j%n;
+      if(r===r2||c===c2||(Math.floor(r/p.br)===Math.floor(r2/p.br)&&Math.floor(c/p.bc)===Math.floor(c2/p.bc))){ bad.add(i); break } } }
+  return bad;
+}
+function sdkPut(v){
+  const p=ui.pz; if(!p||p.done||p.g!=='sudoku'||p.sel==null||p.given[p.sel]) return;
+  p.val[p.sel]=v; p.moves++;
+  const bad=sdkBad(p);
+  if(v && bad.has(p.sel)){ p.say='あれ？ おなじ数字が あるみたい。赤いところを 見てね'; p.mood='worry' }
+  else if(v){ p.mood='normal'; p.say=pickRand(['いいね！','そのちょうし！','うんうん！','なるほど〜！']);
+    const nx=p.val.findIndex((x,i)=>!x && i>p.sel), nx2=p.val.indexOf(0); if(nx>=0||nx2>=0) p.sel = nx>=0?nx:nx2 }
+  if(p.val.every(x=>x) && !bad.size) pzClear();
+  render();
+}
+function sdkBody(){
+  const p=ui.pz, n=p.n, bad=sdkBad(p), fs= n===4?30: n===6?24: 18;
+  const cells=p.val.map((v,i)=>{ const r=Math.floor(i/n), c=i%n, g=!!p.given[i];
+    const cls=['sd-c', g?'given':'in', i===p.sel&&!p.done?'sel':'', bad.has(i)?'bad':'', c%p.bc===p.bc-1&&c<n-1?'br':'', r%p.br===p.br-1&&r<n-1?'bb':''].join(' ');
+    return g ? `<div class="${cls}">${v}</div>` : `<button class="${cls}" data-act="sdkSel" data-i="${i}">${v||''}</button>` }).join('');
+  const pad=[...Array(n).keys()].map(k=>`<button class="soft" data-act="sdkPut" data-v="${k+1}">${k+1}</button>`).join('');
+  return `<div class="card"><div class="sdk" style="grid-template-columns:repeat(${n},1fr);font-size:${fs}px">${cells}</div>
+    ${p.done?'':`<div class="sd-pad" style="grid-template-columns:repeat(${Math.min(n,5)},1fr)">${pad}<button class="ghost" data-act="sdkPut" data-v="0">けす</button></div>
+    <p class="muted" style="margin:6px 0 0">あいている マスを タップして、下の 数字を えらんでね。たて1れつ・よこ1れつ・ふとい線の わくの中に、1〜${n}が 1つずつ はいるよ。</p>`}</div>`;
+}
+
+Object.assign(actions, {
+  pzStart(el){ pzStart(el.dataset.g) },
+  pzLvSet(el){ const p=ui.pz; if(p) pzStart(p.g, Number(el.dataset.lv)) },
+  pzRetry(){ const p=ui.pz; if(p) pzStart(p.g, p.lv) },
+  pzNext(){ const p=ui.pz; if(p) pzStart(p.g, p.lvUp||p.lv) },
+  pzMenu(){ ui.pz=null; render() },
+  pzQuit(){ const p=ui.pz; if(!p||p.done||!p.moves){ ui.pz=null; return render() } askConfirm('パズルを やめる？', ()=>{ ui.pz=null }) },
+  slideTap(el){ slideTap(Number(el.dataset.i)) },
+  mazeGo(el){ mazeMove(el.dataset.d, false) },
+  sdkSel(el){ const p=ui.pz; if(!p||p.done) return; p.sel=Number(el.dataset.i); render() },
+  sdkPut(el){ sdkPut(Number(el.dataset.v)) },
+});
+// めいろ：盤面の上でスワイプ、パソコンなら やじるしキー
+(()=>{ let sw=null;
+  app.addEventListener('pointerdown', e=>{ const b=e.target.closest('[data-mzswipe]'); if(!b) return; sw={x:e.clientX, y:e.clientY} });
+  app.addEventListener('pointerup', e=>{ if(!sw) return; const dx=e.clientX-sw.x, dy=e.clientY-sw.y; sw=null; if(Math.max(Math.abs(dx),Math.abs(dy))<24) return;
+    mazeMove(Math.abs(dx)>Math.abs(dy) ? (dx>0?'E':'W') : (dy>0?'S':'N'), true) });
+  app.addEventListener('pointercancel', ()=>{ sw=null });
+  document.addEventListener('keydown', e=>{ const p=ui.pz; if(!p||p.done||ui.tab!=='cards'||ui.modal) return; if(e.target.closest?.('input,textarea,select')) return;
+    if(p.g==='maze'){ const d={ArrowUp:'N',ArrowDown:'S',ArrowLeft:'W',ArrowRight:'E'}[e.key]; if(d){ e.preventDefault(); mazeMove(d, e.shiftKey) } }
+    if(p.g==='sudoku'){ if(/^[1-9]$/.test(e.key) && Number(e.key)<=p.n) sdkPut(Number(e.key)); else if(e.key==='Backspace'||e.key==='Delete'||e.key==='0') sdkPut(0) } });
+})();
+
+/* ---------- ゲームのタブ（トランプとパズル） ---------- */
 function viewCards(){
   const m=me();
   if(ui.og){ const x=ogGet(); if(x) return viewOnline(x); ui.og=null }
   if(ui.cg) return `<div id="cgroot">${cgBody()}</div>`;
+  if(ui.pz) return pzBody();
   let h='';
   const mine=ogMine();
   if(mine.length) h+=`<div class="card"><h2>かぞくとのゲーム</h2>${mine.map(x=>{ const others=ogPlayers(x).filter(p=>p!==m.id), G=CG_GAMES[x.game];
       const lab = x.status==='invite' ? (x['ok_'+m.id]==null?`<span class="pill warn">おさそいがきたよ！</span>`:'<span class="pill gray">へんじまち</span>') : x.turn===m.id?'<span class="pill good">あなたのばん</span>':`<span class="pill gray">${esc(ogName(x.turn))}のばん</span>`;
       return `<div class="routine" data-act="ogOpen" data-id="${x.id}" style="cursor:pointer"><div style="font-size:30px">${G.ic}</div><div class="grow"><b>${G.name}</b><div class="muted">${others.map(p=>esc(ogName(p))).join('・')}と</div></div>${lab}</div>` }).join('')}</div>`;
-  h+=`<div class="card"><h2>🤖 コンピューターとたいせん</h2><div class="mascot" style="margin-bottom:8px">${mascotSvg(cpuType(),'happy',56)}<div class="bubble grow">${esc(cpuName())}たちが あいてだよ！かつたびに つよくなるよ。</div></div>
+  h+=`<div class="card"><h2>🧩 パズル</h2><div class="mascot" style="margin-bottom:8px">${mascotSvg(cpuType(),'normal',56)}<div class="bubble grow">ひとりで じっくり あそべるよ。クリアするたびに むずかしくなるよ！</div></div>
+    ${Object.entries(PZ_GAMES).map(([g,G])=>{ const lv=pzLv(m.id,g), w=pzWins(m.id,g); return `<div class="routine"><div style="font-size:34px;width:44px;text-align:center">${G.ic}</div><div class="grow"><b>${G.name}</b> <span class="muted" style="font-size:12px">${G.yomi}</span><div class="muted">${G.desc}</div><div style="margin-top:2px"><span class="pill">Lv.${lv}</span> <span class="muted" style="font-size:12px">${pzLvText(g,lv)}</span> <span style="color:var(--warn);font-size:13px">${lvStars(lv)}</span> ${w?`<span class="muted" style="font-size:12px">${w}かい クリア</span>`:''}</div></div><button data-act="pzStart" data-g="${g}">あそぶ</button></div>` }).join('')}</div>`;
+  h+=`<div class="card"><h2>🃏 トランプ：コンピューターとたいせん</h2><div class="mascot" style="margin-bottom:8px">${mascotSvg(cpuType(),'happy',56)}<div class="bubble grow">${esc(cpuName())}たちが あいてだよ！かつたびに つよくなるよ。</div></div>
     ${Object.entries(CG_GAMES).map(([g,G])=>{ const lv=cgLv(m.id,g), w=cgWins(m.id,g); return `<div class="routine"><div style="font-size:34px;width:44px;text-align:center">${G.ic}</div><div class="grow"><b>${G.name}</b> <span class="muted" style="font-size:12px">${G.yomi}</span><div class="muted">${G.desc}${g==='speed'?'（2人）':'（2〜4人）'}</div><div style="margin-top:2px"><span class="pill">あいて Lv.${lv}</span> <span style="color:var(--warn);font-size:13px">${lvStars(lv)}</span> ${w?`<span class="muted" style="font-size:12px">${w}かい かった</span>`:''}</div></div><button data-act="cgStart" data-g="${g}" data-mode="cpu">あそぶ</button></div>` }).join('')}</div>`;
-  h+=`<div class="card"><h2>👪 かぞくとたいせん</h2>
+  h+=`<div class="card"><h2>🃏 トランプ：かぞくとたいせん</h2>
     <div class="routine"><div style="font-size:34px;width:44px;text-align:center">🧠</div><div class="grow"><b>神経衰弱</b><div class="muted">2〜4人・それぞれのスマホで あそぶ</div></div><button class="soft" data-act="ogPick" data-g="memory">さそう</button></div>
     <div class="routine"><div style="font-size:34px;width:44px;text-align:center">🃏</div><div class="grow"><b>ババ抜き</b><div class="muted">2〜4人・それぞれのスマホで あそぶ</div></div><button class="soft" data-act="ogPick" data-g="baba">さそう</button></div>
     <div class="routine"><div style="font-size:34px;width:44px;text-align:center">⚡</div><div class="grow"><b>スピード</b><div class="muted">2人・1台のスマホを はさんで あそぶ</div></div><button class="soft" data-act="cgStart" data-g="speed" data-mode="duo">はじめる</button></div></div>`;
-  h+=`<div style="text-align:center;margin:8px 0 20px"><button class="ghost small" data-act="cgResetLv">コンピューターのレベルを 1にもどす</button></div>`;
+  h+=`<div style="text-align:center;margin:8px 0 20px"><button class="ghost small" data-act="cgResetLv">トランプと パズルの レベルを 1にもどす</button></div>`;
   return h;
 }
 
@@ -2568,7 +2770,7 @@ Object.assign(actions, {
   cgOptR(el){ const g=ui.cg.type; cgOpt(g).rule=el.dataset.r; cgSaveOpt(g); render() },
   cgMenu(){ cgStop(); render() },
   cgQuit(){ const c=ui.cg; if(!c||c.phase==='end'||c.phase==='setup'){ cgStop(); return render() } askConfirm('ゲームをやめる？（やめると まけにはならないよ）', ()=>{ cgStop() }) },
-  cgResetLv(){ const m=me(); askConfirm(`${m.name}の コンピューターのレベルを ぜんぶ Lv.1 にもどす？`, ()=>{ Store.update(d=>{ if(d.settings.cardLv) delete d.settings.cardLv[m.id] }); toast('Lv.1 にもどしたよ') }) },
+  cgResetLv(){ const m=me(); askConfirm(`${m.name}の トランプの あいてと パズルの レベルを ぜんぶ Lv.1 にもどす？`, ()=>{ Store.update(d=>{ if(d.settings.cardLv) delete d.settings.cardLv[m.id]; if(d.settings.puzLv) delete d.settings.puzLv[m.id] }); toast('Lv.1 にもどしたよ') }) },
   babaSortHand(){ const ctx=dragCtx(); if(!ctx) return; if(ctx.locked) return toast('いまは あいてが えらんでいるので ならびかえできないよ'); ctx.set(babaSort(ctx.hand)) },
   ogPick(el){ ui.ogPick={g:el.dataset.g, sel:[], rule:'num'}; ui.modal=modalOgPick; render() },
   ogPickToggle(el){ const s=ui.ogPick.sel, id=el.dataset.id, i=s.indexOf(id); if(i>=0) s.splice(i,1); else if(s.length<3) s.push(id); else toast('さそえるのは3人までだよ'); render() },
@@ -2619,7 +2821,7 @@ setInterval(()=>{
   if(++tickN%5===0){ for(const k of kids()) checkBonus(k.id); checkMascotAlert() }
 },1000);
 
-const APP_VERSION='v31';
+const APP_VERSION='v32';
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{ r.update(); document.addEventListener('visibilitychange',()=>{ if(!document.hidden) r.update() }) }).catch(()=>{});
 Backend.start().catch(e=>{ console.error(e); Store.state='nofamily'; ui.error='サーバーにつながりませんでした：'+e.message; render() });
 render();
